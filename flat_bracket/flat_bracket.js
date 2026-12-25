@@ -4,13 +4,6 @@
  */
 
 var LOGO_PATH = '../logos/';
-var LOGO_SIZE = 20;   /* 1.5x smaller: 30 / 1.5 */
-var CELL_WIDTH = 94;  /* 1.5x smaller: 140 / 1.5 */
-var CELL_HEIGHT = 24; /* 1.5x smaller: 36 / 1.5 */
-
-function isCompactS16Layout(size) {
-  return size === 16 && typeof window !== 'undefined' && window.FLAT_BRACKET_COMPACT;
-}
 
 function eloWinProb(eloA, eloB) {
   if (!Number.isFinite(eloA) || !Number.isFinite(eloB)) return null;
@@ -266,93 +259,6 @@ function isLeftSide(gid) {
   return r;
 }
 
-function computePositions(root, width, height, size) {
-  size = size || 64;
-  var startRound = getLeafRound(size);
-  var slotsPerRegion = size / 4;
-  var compactS16 = isCompactS16Layout(size);
-  /* Tighter canvas margins only; cell sizes stay at CELL_WIDTH × CELL_HEIGHT. */
-  var pad = compactS16 ? 8 : 12;
-  var edgeInset = compactS16 ? 48 : 80;
-  var centerX = width / 2;
-  var leftEdge = pad + edgeInset;
-  var rightEdge = width - pad - edgeInset;
-
-  /* East top-left, South bottom-left, West top-right, Midwest bottom-right */
-  var regionBands = compactS16 ? {
-    east: { y0: 0.03, y1: 0.47 },
-    south: { y0: 0.52, y1: 0.97 },
-    west: { y0: 0.03, y1: 0.47 },
-    midwest: { y0: 0.52, y1: 0.97 }
-  } : {
-    east: { y0: 0.03, y1: 0.47 },
-    south: { y0: 0.53, y1: 0.97 },
-    west: { y0: 0.03, y1: 0.47 },
-    midwest: { y0: 0.53, y1: 0.97 }
-  };
-
-  function roundToX(round, left) {
-    if (round === startRound) return left ? leftEdge : rightEdge;
-    if (round === 7) return centerX;
-    var span = 7 - startRound;
-    var t = span > 0 ? (round - startRound) / span : 0;
-    return left ? leftEdge + t * (centerX - leftEdge) : rightEdge - t * (rightEdge - centerX);
-  }
-
-  function slotToY(slot, totalSlots, y0, y1) {
-    var bandHeight = (y1 - y0) * height;
-    return pad + y0 * height + (slot + 0.5) / totalSlots * bandHeight;
-  }
-
-  var leafGamesByRegion = { south: [], west: [], east: [], midwest: [] };
-  var leafGames = collectNodes(root).filter(function(n) { return n.round === startRound; });
-  leafGames.forEach(function(g) {
-    var r = g.region;
-    if (leafGamesByRegion[r]) leafGamesByRegion[r].push(g);
-  });
-
-  leafGamesByRegion.south.sort(function(a, b) { return a.gid - b.gid; });
-  leafGamesByRegion.west.sort(function(a, b) { return a.gid - b.gid; });
-  leafGamesByRegion.east.sort(function(a, b) { return a.gid - b.gid; });
-  leafGamesByRegion.midwest.sort(function(a, b) { return a.gid - b.gid; });
-
-  leafGamesByRegion.east.forEach(function(g, i) {
-    g.px = roundToX(startRound, true);
-    g.py = slotToY(slotsPerRegion - 1 - i, slotsPerRegion, regionBands.east.y0, regionBands.east.y1);
-  });
-  leafGamesByRegion.south.forEach(function(g, i) {
-    g.px = roundToX(startRound, true);
-    g.py = slotToY(i, slotsPerRegion, regionBands.south.y0, regionBands.south.y1);
-  });
-  leafGamesByRegion.west.forEach(function(g, i) {
-    g.px = roundToX(startRound, false);
-    g.py = slotToY(i, slotsPerRegion, regionBands.west.y0, regionBands.west.y1);
-  });
-  leafGamesByRegion.midwest.forEach(function(g, i) {
-    g.px = roundToX(startRound, false);
-    g.py = slotToY(slotsPerRegion - 1 - i, slotsPerRegion, regionBands.midwest.y0, regionBands.midwest.y1);
-  });
-
-  var nodesByRound = {};
-  collectNodes(root).forEach(function(n) {
-    if (!nodesByRound[n.round]) nodesByRound[n.round] = [];
-    nodesByRound[n.round].push(n);
-  });
-
-  for (var r = 2; r <= 7; r++) {
-    (nodesByRound[r] || []).forEach(function(node) {
-      var children = node.children || [];
-      if (children.length === 2) {
-        node.px = roundToX(r, isLeftSide(node.gid));
-        node.py = (children[0].py + children[1].py) / 2;
-      }
-    });
-  }
-
-  root.px = centerX;
-  root.py = height / 2;
-}
-
 function getTeamsInSubtree(node) {
   var teams = {};
   if (!node) return teams;
@@ -460,7 +366,7 @@ function buildBracketTeamLookup(bracketData) {
       var entry = obj[k];
       if (typeof entry === 'object' && entry && entry.name) {
         var nm = entry.name;
-        var t = { name: nm, elo: entry.elo != null && Number.isFinite(entry.elo) ? entry.elo : 1500 };
+        var t = { name: nm, seed: k, elo: entry.elo != null && Number.isFinite(entry.elo) ? entry.elo : 1500 };
         byNorm[normalizeBracketTeamKey(nm)] = t;
         byCanon[nm] = t;
       }
@@ -657,14 +563,6 @@ function applyState(root, grayedTeams, state, allNodes, size) {
   return { valid: true };
 }
 
-function isFrontierMatchup(node, size) {
-  var config = SIZE_CONFIG[size] || SIZE_CONFIG[64];
-  if (!node || !node.children || node.children.length !== 2) return false;
-  if (node.round <= config.startRound) return false;
-  if (node.team) return false;
-  return node.children[0].team && node.children[1].team;
-}
-
 function isDeepestAdvancedNode(node) {
   if (!node || !node.team) return false;
   if (!node.parent) return true;
@@ -855,17 +753,16 @@ function setupProbTableSorting() {
   });
 }
 
-function showSimTooltip(teamName, node, evt) {
+function showSimTooltip(heading, teamName, node, x, y) {
   var tooltip = document.getElementById('simTooltip');
   if (!tooltip) return;
   var results = window.bracketSimResults;
-  if (!results || !results.reachAtLeast || !results.reachAtLeast[teamName]) return;
-  var ra = results.reachAtLeast[teamName];
-  var lines = [teamName];
+  var ra = (results && results.reachAtLeast && results.reachAtLeast[teamName]) || [];
+  var lines = [heading];
   for (var i = 0; i < ra.length && i < ROUND_LABELS.length; i++) {
     lines.push(ROUND_LABELS[i] + ': ' + Math.round(ra[i] * 100) + '%');
   }
-  if (node && isDeepestAdvancedNode(node) && results.winRoundLoseNext && results.winRoundLoseNext[teamName]) {
+  if (ra.length && isDeepestAdvancedNode(node) && results.winRoundLoseNext && results.winRoundLoseNext[teamName]) {
     var wln = results.winRoundLoseNext[teamName];
     var pLoseNext = null;
     if (node.round >= 1 && node.round <= 5 && wln['r' + node.round] != null) {
@@ -877,17 +774,10 @@ function showSimTooltip(teamName, node, evt) {
       lines.push('P(lose next): ' + Math.round(pLoseNext * 100) + '%');
     }
   }
-  tooltip.innerHTML = lines.join('<br>');
+  tooltip.textContent = lines.join('\n');
   tooltip.classList.add('visible');
-  var x = (evt && evt.clientX != null) ? evt.clientX : 0;
-  var y = (evt && evt.clientY != null) ? evt.clientY : 0;
-  var offset = 12;
-  var left = x + offset;
-  var top = y + offset;
-  if (left + 220 > window.innerWidth) left = x - 220 - offset;
-  if (top + 120 > window.innerHeight) top = y - 120 - offset;
-  tooltip.style.left = left + 'px';
-  tooltip.style.top = top + 'px';
+  tooltip.style.left = Math.max(4, Math.min(x + 12, window.innerWidth - tooltip.offsetWidth - 8)) + 'px';
+  tooltip.style.top = Math.max(4, Math.min(y + 12, window.innerHeight - tooltip.offsetHeight - 8)) + 'px';
 }
 
 function hideSimTooltip() {
@@ -900,373 +790,237 @@ function isBurnedAtRound(grayedTeams, teamName, round) {
   return burnRound != null && round >= burnRound;
 }
 
-function render(root, allNodes, container, width, height, grayedTeams, size) {
-  grayedTeams = grayedTeams || new Map();
-  size = size || 64;
-  var leafRound = getLeafRound(size);
-  d3.select(container).selectAll('*').remove();
+/* Column headings, by the round of the teams playing in the game. */
+var GAME_ROUND_NAMES = { 1: 'R64', 2: 'R32', 3: 'Sweet 16', 4: 'Elite 8', 5: 'Final Four', 6: 'Final' };
+var CARD_WIDTH = 62;
+var CARD_HEIGHT = 52;
+var CARD_GAP = 10;
+var ROW_HEIGHT = 58;
+var HEAD_HEIGHT = 42;
 
-  var svg = d3.select(container)
-    .append('svg')
-    .attr('width', width)
-    .attr('height', height);
+/* A game's two feeders, top of the screen first. */
+function feedersTopFirst(node) {
+  var kids = (node.children || []).slice();
+  if (node.gid >= 125) return kids; /* buildtree sets the Final Four order */
+  var descending = node.region === 'east' || node.region === 'midwest';
+  return kids.sort(function(a, b) { return descending ? b.gid - a.gid : a.gid - b.gid; });
+}
 
-  var dayBgGroup = svg.append('g').attr('class', 'day-backgrounds');
-  var linesGroup = svg.append('g').attr('class', 'lines');
-  var cellsGroup = svg.append('g').attr('class', 'cells');
-  var labelsGroup = svg.append('g').attr('class', 'labels');
-  var legendGroup = svg.append('g').attr('class', 'day-legend');
-
-  var DAY_COLORS = { day1: '#e0f2fe', day2: '#fef3c7' };
-
-  function getCellDayColor(node) {
-    if (size !== 64) return null;
-    var day = getGameDay(node.gid, node.round, size, node);
-    return day ? DAY_COLORS[day] : null;
+/* One side's games by round, outermost round first, each top to bottom. */
+function sideRounds(semi, leafRound) {
+  var rounds = [[semi]];
+  while (rounds[0][0].round > leafRound + 1) {
+    var outer = [];
+    rounds[0].forEach(function(g) { outer = outer.concat(feedersTopFirst(g)); });
+    rounds.unshift(outer);
   }
+  return rounds;
+}
 
-  function updateGrayState() {
-    cellsGroup.selectAll('g.team-cell').each(function() {
-      var g = d3.select(this);
-      var gid = parseInt(g.attr('id').replace('game', ''), 10);
-      var node = allNodes.filter(function(n) { return n.gid === gid; })[0];
-      if (!node) return;
-      var baseFill = getCellDayColor(node) || '#fff';
-      if (node.team) {
-        var isGrayed = isBurnedAtRound(grayedTeams, node.team.name, node.round);
-        g.select('rect').attr('fill', isGrayed ? '#b4b4b4' : baseFill);
-      } else if (isFrontierMatchup(node, size)) {
-        g.selectAll('g.frontier-logo').each(function() {
-          var teamName = d3.select(this).attr('data-team');
-          var isGrayed = isBurnedAtRound(grayedTeams, teamName, node.round);
-          d3.select(this)
-            .style('opacity', isGrayed ? '0.4' : '1')
-            .style('filter', isGrayed ? 'grayscale(100%)' : 'none');
-        });
-      }
+/* 0 for day 1, 1 for day 2, null if the round isn't split. */
+function gameDayIndex(game, size) {
+  var feeder = game.children[0];
+  var day = getGameDay(feeder.gid, feeder.round, size, feeder);
+  return day ? (day === 'day1' ? 0 : 1) : null;
+}
+
+/* Vertical centers of one side's games, in card heights, by round and position.
+   cols holds each game's day column. Games in different columns may overlap
+   vertically, as long as each connector passes between the games of the inner
+   column. Ported from layoutSide in ncaa-survivor-lab's viewer.html. */
+function layoutSide(cols) {
+  var y = [[]], end = [0, 0], line = 0, exit = -1;
+  for (var k = 0; k < cols[0].length; k += 2) {
+    var pair = cols[0].slice(k, k + 2);
+    var step = pair[0] === pair[1] ? 1 : 0.5;
+    var top = 0;
+    pair.forEach(function(c, i) {
+      top = Math.max(top, end[c] - i * step);
+      if (c === 1) top = Math.max(top, line - i * step);
     });
+    var out = (1 + step) / 2; /* where the pair's shared line leaves */
+    var crossing = [];
+    if (step === 1) {
+      if (pair[0] === 0) crossing.push(out);
+    } else {
+      pair.forEach(function(c, i) { if (c === 0) crossing.push(i * step + 0.5); });
+    }
+    /* A line must also clear earlier inner games. An inner first game already ensures it. */
+    if (crossing.length && pair[0] === 0) top = Math.max(top, end[1] - crossing[0]);
+    top = Math.max(top, exit + 1 - out);
+    pair.forEach(function(c, i) {
+      y[0].push(top + i * step + 0.5);
+      end[c] = top + i * step + 1;
+    });
+    if (crossing.length) line = top + crossing[crossing.length - 1];
+    exit = top + out;
+  }
+  for (var r = 1; r < cols.length; r++) {
+    y.push(cols[r].map(function(_, j) { return (y[r - 1][2 * j] + y[r - 1][2 * j + 1]) / 2; }));
+  }
+  return y;
+}
+
+function makeEl(tag, text, cls) {
+  var e = document.createElement(tag);
+  if (text != null) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
+function teamIcon(team, seed) {
+  var box = makeEl('span', null, 'icon');
+  var img = makeEl('img');
+  img.alt = '';
+  img.onerror = function() {
+    var w = team.name.split(/\s+/);
+    img.remove();
+    box.insertBefore(document.createTextNode((w.length > 1 ? w[0][0] + w[1][0] : team.name.slice(0, 3)).toUpperCase()), box.firstChild);
+    box.classList.add('initials');
+  };
+  img.src = LOGO_PATH + encodeURIComponent(team.name) + '.png';
+  box.appendChild(img);
+  if (seed) box.appendChild(makeEl('span', seed, 'seed'));
+  return box;
+}
+
+/* Draws the bracket into container and returns a function that redraws it. */
+function render(root, allNodes, container, grayedTeams, size) {
+  var box = document.querySelector(container);
+  var leafRound = getLeafRound(size);
+  var elos = buildTeamNameToElo(allNodes);
+  var seeds = {};
+  allNodes.forEach(function(n) {
+    if (n.round === leafRound && n.team) seeds[n.team.name] = n.team.seed || getSeedForGid(n.gid);
+  });
+
+  /* Positions never change, so work them out once. */
+  var sides = root.children.slice().sort(function(a, b) { return isLeftSide(b.gid) - isLeftSide(a.gid); })
+    .map(function(semi) { return sideRounds(semi, leafRound); });
+  var split = sides[0].map(function(games) { return gameDayIndex(games[0], size) !== null; });
+  var first = [], columns = 0;
+  split.forEach(function(two) { first.push(columns); columns += two ? 2 : 1; });
+  var dayOf = function(game) { return gameDayIndex(game, size) || 0; };
+  var ys = sides.map(function(rounds) { return layoutSide(rounds.map(function(games) { return games.map(dayOf); })); });
+  var last = split.length - 1;
+  var finalY = Math.min(ys[0][last][0], ys[1][last][0]) - 1.5;
+  var shift = Math.max(0, 0.5 - finalY);
+  var lowest = Math.max.apply(null, [finalY].concat(ys[0][0], ys[1][0]));
+  var STEP = CARD_WIDTH + CARD_GAP;
+  var width = columns * 2 * STEP - CARD_GAP;
+  var py = function(y) { return HEAD_HEIGHT + (y + shift) * ROW_HEIGHT; };
+  var height = py(lowest + 0.5);
+
+  function teamRow(feeder, opponent, game) {
+    var team = feeder.team;
+    if (!team) {
+      var blank = makeEl('div', null, 'team');
+      blank.appendChild(makeEl('span', null, 'icon empty'));
+      return blank;
+    }
+    var row = makeEl('button', null, 'team');
+    row.type = 'button';
+    row.setAttribute('data-gid', feeder.gid);
+    var won = game.team && game.team.name === team.name;
+    var burned = isBurnedAtRound(grayedTeams, team.name, feeder.round);
+    if (game.team) row.classList.add(won ? 'won' : 'lost');
+    if (burned) row.classList.add('burned');
+    row.setAttribute('aria-pressed', !!won);
+    var p = opponent.team ? eloWinProb(elos[team.name], elos[opponent.team.name]) : null;
+    var pText = p == null ? '' : Math.round(p * 100) + '%';
+    var seed = seeds[team.name];
+    row.setAttribute('aria-label', (seed ? seed + ' ' : '') + team.name + (pText ? ', ' + pText + ' to win' : '') + (burned ? ', burned' : ''));
+    row.appendChild(teamIcon(team, seed));
+    row.appendChild(makeEl('span', pText, 'num'));
+    row.onclick = function(evt) {
+      if (evt.ctrlKey || evt.metaKey) {
+        if (grayedTeams.has(team.name)) grayedTeams.delete(team.name);
+        else grayedTeams.set(team.name, feeder.round);
+        update();
+      } else {
+        advanceTeam(feeder, update);
+      }
+    };
+    var heading = (seed ? seed + ' ' : '') + team.name + (elos[team.name] != null ? ' (Elo ' + Math.round(elos[team.name]) + ')' : '');
+    row.onpointermove = function(evt) { showSimTooltip(heading, team.name, feeder, evt.clientX, evt.clientY); };
+    row.onpointerleave = hideSimTooltip;
+    row.onfocus = function() {
+      if (!row.matches(':focus-visible')) return;
+      var r = row.getBoundingClientRect();
+      showSimTooltip(heading, team.name, feeder, r.right, r.bottom);
+    };
+    row.onblur = hideSimTooltip;
+    return row;
   }
 
   function update() {
-    linesGroup.selectAll('*').remove();
+    var focused = box.contains(document.activeElement) ? document.activeElement.getAttribute('data-gid') : null;
+    hideSimTooltip();
+    box.textContent = '';
+    box.style.width = width + 'px';
+    box.style.height = height + 'px';
 
-    allNodes.forEach(function(node) {
-      var children = node.children || [];
-      if (children.length !== 2) return;
-      var c1 = children[0], c2 = children[1];
-      if (c1.px == null || c2.px == null || node.px == null) return;
+    var NS = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('width', width);
+    svg.setAttribute('height', height);
+    svg.setAttribute('aria-hidden', 'true');
+    box.appendChild(svg);
 
-      var x1 = c1.px, y1 = c1.py;
-      var x2 = c2.px, y2 = c2.py;
-      var xp = node.px, yp = node.py;
-      var yMid = (y1 + y2) / 2;
-      var xMid = (x1 + x2) / 2;
-
-      linesGroup.append('line')
-        .attr('x1', x1).attr('y1', y1).attr('x2', x1).attr('y2', yMid)
-        .attr('stroke', '#333').attr('stroke-width', 1);
-      linesGroup.append('line')
-        .attr('x1', x2).attr('y1', y2).attr('x2', x2).attr('y2', yMid)
-        .attr('stroke', '#333').attr('stroke-width', 1);
-      linesGroup.append('line')
-        .attr('x1', x1).attr('y1', yMid).attr('x2', x2).attr('y2', yMid)
-        .attr('stroke', '#333').attr('stroke-width', 1);
-      linesGroup.append('line')
-        .attr('x1', xMid).attr('y1', yMid).attr('x2', xp).attr('y2', yp)
-        .attr('stroke', '#333').attr('stroke-width', 1);
-    });
-
-    var cellNodes = allNodes.filter(function(node) {
-      return node.px != null && node.py != null &&
-        (node.team || node.round === leafRound || isFrontierMatchup(node, size));
-    });
-    var cells = cellsGroup.selectAll('g.team-cell').data(cellNodes, function(d) { return d.gid; });
-
-    var teamNameToElo = buildTeamNameToElo(allNodes);
-    var hasElo = Object.keys(teamNameToElo).length > 0;
-
-    function addCellContent(g, node) {
-      var team = node.team;
-      var isLeafRoundCell = node.round === leafRound;
-      var isFrontier = hasElo && isFrontierMatchup(node, size);
-
-      if (isFrontier) {
-        var c0 = node.children[0].team;
-        var c1 = node.children[1].team;
-        var elo0 = teamNameToElo[c0.name];
-        var elo1 = teamNameToElo[c1.name];
-        var p0 = (elo0 != null && elo1 != null) ? eloWinProb(elo0, elo1) : null;
-        var p1 = (elo0 != null && elo1 != null) ? eloWinProb(elo1, elo0) : null;
-        var smallLogo = 12;
-        var pad = 6;
-        [0, 1].forEach(function(slot) {
-          var t = slot === 0 ? c0 : c1;
-          var x = slot === 0 ? pad : CELL_WIDTH - pad - smallLogo;
-          var imgWrap = g.append('g')
-            .attr('class', 'frontier-logo')
-            .attr('data-team', t.name)
-            .attr('transform', 'translate(' + x + ', 2)')
-            .style('cursor', 'pointer');
-          imgWrap.style('opacity', isBurnedAtRound(grayedTeams, t.name, node.round) ? '0.4' : '1');
-          imgWrap.style('filter', isBurnedAtRound(grayedTeams, t.name, node.round) ? 'grayscale(100%)' : 'none');
-          imgWrap.on('mouseenter', function() {
-            showSimTooltip(t.name, node.children[slot], d3.event);
-          });
-          imgWrap.on('mouseleave', hideSimTooltip);
-          var img = imgWrap.append('image')
-            .attr('xlink:href', LOGO_PATH + t.name + '.png')
-            .attr('x', 0)
-            .attr('y', 0)
-            .attr('width', smallLogo)
-            .attr('height', smallLogo)
-            .on('error', function() {
-              d3.select(this).remove();
-            });
-        });
-        if (p0 != null && p1 != null) {
-          g.append('text')
-            .attr('class', 'win-prob')
-            .attr('x', CELL_WIDTH / 2)
-            .attr('y', CELL_HEIGHT / 2)
-            .attr('text-anchor', 'middle')
-            .attr('dominant-baseline', 'middle')
-            .style('font-size', '11px')
-            .style('fill', '#333')
-            .text(Math.round(p0 * 100) + '% – ' + Math.round(p1 * 100) + '%');
-        }
-        return;
-      }
-
-      if (!team) return;
-      var img = g.append('image')
-        .attr('xlink:href', LOGO_PATH + team.name + '.png')
-        .attr('width', LOGO_SIZE)
-        .attr('height', LOGO_SIZE)
-        .attr('preserveAspectRatio', 'xMidYMid meet')
-        .on('error', function() {
-          d3.select(this).remove();
-          if (!isLeafRoundCell) {
-            g.append('text')
-              .attr('class', 'logo-fallback')
-              .attr('x', CELL_WIDTH / 2)
-              .attr('y', CELL_HEIGHT / 2)
-              .attr('text-anchor', 'middle')
-              .attr('dominant-baseline', 'middle')
-              .style('font-size', '9px')
-              .style('fill', '#333')
-              .text(team.name);
-          }
-        });
-      if (isLeafRoundCell) {
-        img.attr('x', 2).attr('y', 2);
-      } else {
-        img.attr('x', (CELL_WIDTH - LOGO_SIZE) / 2).attr('y', (CELL_HEIGHT - LOGO_SIZE) / 2);
-      }
+    function line(points) {
+      var e = document.createElementNS(NS, 'polyline');
+      e.setAttribute('points', points.map(function(p) { return p.join(); }).join(' '));
+      svg.appendChild(e);
+    }
+    function put(e, x, y, w) {
+      e.style.left = x + 'px';
+      e.style.top = y + 'px';
+      e.style.width = w + 'px';
+      box.appendChild(e);
+    }
+    function place(game, x, y) {
+      var card = makeEl('div', null, 'game');
+      var f = feedersTopFirst(game);
+      if (game === root) f.sort(function(a, b) { return isLeftSide(b.gid) - isLeftSide(a.gid); });
+      card.appendChild(teamRow(f[0], f[1], game));
+      card.appendChild(teamRow(f[1], f[0], game));
+      card.style.height = CARD_HEIGHT + 'px';
+      put(card, x, py(y) - CARD_HEIGHT / 2, CARD_WIDTH);
     }
 
-    var cellEnter = cells.enter().append('g')
-      .attr('class', 'team-cell')
-      .attr('id', function(d) { return 'game' + d.gid; })
-      .attr('transform', function(d) { return 'translate(' + (d.px - CELL_WIDTH / 2) + ',' + (d.py - CELL_HEIGHT / 2) + ')'; })
-      .style('cursor', function(d) { return d.team ? 'pointer' : 'default'; });
-
-    cellEnter.append('rect')
-      .attr('width', CELL_WIDTH)
-      .attr('height', CELL_HEIGHT)
-      .attr('rx', 3)
-      .attr('ry', 3)
-      .attr('fill', function(d) {
-        if (d.team && isBurnedAtRound(grayedTeams, d.team.name, d.round)) return '#b4b4b4';
-        return getCellDayColor(d) || '#ffffff';
-      })
-      .attr('stroke', '#333')
-      .attr('stroke-width', 1);
-
-    cellEnter.each(function(node) {
-      var g = d3.select(this);
-      addCellContent(g, node);
-      var seed = node.round === leafRound ? getSeedForGid(node.gid) : '';
-      var isFrontier = isFrontierMatchup(node, size);
-      var label = !isFrontier && node.team ? (seed ? seed + ' ' + node.team.name : node.team.name) : (seed ? seed + ' TBD' : '');
-      if (node.round === leafRound) {
-        g.append('text')
-          .attr('class', 'seed-label')
-          .attr('x', node.team ? 28 : 6)
-          .attr('y', CELL_HEIGHT / 2)
-          .attr('dy', '0.35em')
-          .style('font-size', '10px')
-          .style('fill', '#333')
-          .text(label);
-      }
-      if (node.team) {
-        g.on('click', function() {
-          if (d3.event.ctrlKey || d3.event.metaKey) {
-            if (grayedTeams.has(node.team.name)) {
-              grayedTeams.delete(node.team.name);
-            } else {
-              grayedTeams.set(node.team.name, node.round);
-            }
-            updateGrayState();
-          } else if (node.parent) {
-            advanceTeam(node, update);
-          }
+    sides.forEach(function(rounds, side) {
+      var X = function(v) { return side ? width - v : v; };
+      var left = function(x, w) { return side ? width - x - w : x; };
+      rounds.forEach(function(games, i) {
+        var span = (split[i] ? 2 : 1) * STEP - CARD_GAP;
+        put(makeEl('div', GAME_ROUND_NAMES[leafRound + i], 'head'), left(first[i] * STEP, span), 4, span);
+        if (split[i]) [0, 1].forEach(function(d) {
+          put(makeEl('div', 'day ' + (d + 1), 'head'), left((first[i] + d) * STEP, CARD_WIDTH), 20, CARD_WIDTH);
         });
-        g.on('mouseenter', function() { showSimTooltip(node.team.name, node, d3.event); });
-        g.on('mouseleave', hideSimTooltip);
-      }
-    });
-
-    cells.exit().remove();
-
-    cells
-      .attr('transform', function(d) { return 'translate(' + (d.px - CELL_WIDTH / 2) + ',' + (d.py - CELL_HEIGHT / 2) + ')'; })
-      .style('cursor', function(d) { return d.team ? 'pointer' : 'default'; });
-
-    cells.select('rect').attr('fill', function(d) {
-      if (d.team && isBurnedAtRound(grayedTeams, d.team.name, d.round)) return '#b4b4b4';
-      return getCellDayColor(d) || '#fff';
-    });
-
-    cells.each(function(node) {
-      var g = d3.select(this);
-      g.on('click', null);
-      g.on('mouseenter', null);
-      g.on('mouseleave', null);
-      if (node.team) {
-        g.on('click', function() {
-          if (d3.event.ctrlKey || d3.event.metaKey) {
-            if (grayedTeams.has(node.team.name)) {
-              grayedTeams.delete(node.team.name);
-            } else {
-              grayedTeams.set(node.team.name, node.round);
-            }
-            updateGrayState();
-          } else if (node.parent) {
-            advanceTeam(node, update);
-          }
-        });
-        g.on('mouseenter', function() { showSimTooltip(node.team.name, node, d3.event); });
-        g.on('mouseleave', hideSimTooltip);
-      }
-    });
-
-    cells.each(function(node) {
-      var g = d3.select(this);
-      var isFrontier = isFrontierMatchup(node, size);
-      var cacheKey = isFrontier && node.children && node.children.length === 2
-        ? 'frontier:' + (node.children[0].team ? node.children[0].team.name : '') + ':' + (node.children[1].team ? node.children[1].team.name : '')
-        : (node.team ? node.team.name : null);
-      if (node._lastCellTeam !== cacheKey) {
-        node._lastCellTeam = cacheKey;
-        g.selectAll('image, text.logo-fallback, text.win-prob, g.frontier-logo').remove();
-        if (node.team || isFrontier) {
-          addCellContent(g, node);
-        }
-        if (node.round === leafRound) {
-          var seed = getSeedForGid(node.gid);
-          var label = !isFrontier && node.team ? (seed ? seed + ' ' + node.team.name : node.team.name) : (seed ? seed + ' TBD' : '');
-          var labelEl = g.select('text.seed-label');
-          if (labelEl.empty()) {
-            g.append('text')
-              .attr('class', 'seed-label')
-              .attr('x', node.team ? 28 : 6)
-              .attr('y', CELL_HEIGHT / 2)
-              .attr('dy', '0.35em')
-              .style('font-size', '10px')
-              .style('fill', '#333')
-              .text(label);
+        games.forEach(function(game, k) {
+          var x = (first[i] + dayOf(game)) * STEP, y = ys[side][i][k];
+          if (i < last) {
+            var mate = games[k ^ 1], next = rounds[i + 1][k >> 1];
+            var elbow = (first[i] + Math.max(dayOf(game), dayOf(mate))) * STEP + CARD_WIDTH + CARD_GAP / 2;
+            var to = (first[i + 1] + dayOf(next)) * STEP, y2 = py(ys[side][i + 1][k >> 1]);
+            line([[X(x + CARD_WIDTH), py(y)], [X(elbow), py(y)], [X(elbow), y2], [X(to), y2]]);
           } else {
-            labelEl.attr('x', node.team ? 28 : 6).text(label);
+            line([[X(x + CARD_WIDTH), py(y)], [width / 2, py(y)], [width / 2, py(finalY)]]);
           }
-        }
-      }
-    });
-
-    labelsGroup.selectAll('*').remove();
-    var labelInset = isCompactS16Layout(size) ? 48 : 80;
-    var rightEdge = width - 12 - labelInset;
-    var labelOffset = CELL_WIDTH / 2 + 25;
-    var labelData = [
-      { text: 'East', x: 14, y: height * 0.25, rot: -90 },
-      { text: 'South', x: 14, y: height * 0.75, rot: -90 },
-      { text: 'West', x: rightEdge + labelOffset, y: height * 0.25, rot: 90 },
-      { text: 'Midwest', x: rightEdge + labelOffset, y: height * 0.75, rot: 90 }
-    ];
-    labelsGroup.selectAll('text.region').data(labelData).enter()
-      .append('text')
-      .attr('class', 'region')
-      .attr('x', function(d) { return d.x; })
-      .attr('y', function(d) { return d.y; })
-      .attr('text-anchor', 'middle')
-      .attr('dominant-baseline', 'middle')
-      .attr('transform', function(d) { return 'rotate(' + d.rot + ', ' + d.x + ', ' + d.y + ')'; })
-      .style('font-size', '16px')
-      .style('font-weight', 'bold')
-      .style('fill', '#555')
-      .text(function(d) { return d.text; });
-
-    legendGroup.selectAll('*').remove();
-    if (size === 64) {
-      var legendTop = height - LEGEND_HEIGHT;
-      var legendCenterX = width / 2;
-      var boxSize = 18;
-      var boxGap = 8;
-      var rowHeight = 28;
-      var labelWidth = 90;
-      var totalLegendWidth = labelWidth + boxGap + boxSize + boxGap + boxSize;
-      var legendLeft = legendCenterX - totalLegendWidth / 2;
-      var legendRows = [
-        { label: 'Round of 64', y: legendTop + 22 },
-        { label: 'Round of 32', y: legendTop + 22 + rowHeight },
-        { label: 'Sweet 16', y: legendTop + 22 + rowHeight * 2 }
-      ];
-      legendRows.forEach(function(row) {
-        var day1X = legendLeft + labelWidth + boxGap;
-        var day2X = day1X + boxSize + boxGap;
-        legendGroup.append('text')
-          .attr('class', 'legend-label')
-          .attr('x', legendLeft + labelWidth)
-          .attr('y', row.y)
-          .attr('text-anchor', 'end')
-          .attr('dominant-baseline', 'middle')
-          .style('font-size', '12px')
-          .style('fill', '#333')
-          .text(row.label);
-        legendGroup.append('rect')
-          .attr('class', 'legend-box legend-day1')
-          .attr('x', day1X)
-          .attr('y', row.y - boxSize / 2)
-          .attr('width', boxSize)
-          .attr('height', boxSize)
-          .attr('rx', 2)
-          .attr('fill', DAY_COLORS.day1)
-          .attr('stroke', '#333')
-          .attr('stroke-width', 1);
-        legendGroup.append('rect')
-          .attr('class', 'legend-box legend-day2')
-          .attr('x', day2X)
-          .attr('y', row.y - boxSize / 2)
-          .attr('width', boxSize)
-          .attr('height', boxSize)
-          .attr('rx', 2)
-          .attr('fill', DAY_COLORS.day2)
-          .attr('stroke', '#333')
-          .attr('stroke-width', 1);
+          place(game, left(x, CARD_WIDTH), y);
+          if (i === last - 1) { /* the region's own final */
+            put(makeEl('div', game.region.charAt(0).toUpperCase() + game.region.slice(1), 'head region'),
+              left(x, CARD_WIDTH), py(y) - CARD_HEIGHT / 2 - 18, CARD_WIDTH);
+          }
+        });
       });
-      legendGroup.append('text')
-        .attr('x', legendLeft + labelWidth + boxGap + boxSize / 2)
-        .attr('y', legendTop + 8)
-        .attr('text-anchor', 'middle')
-        .style('font-size', '10px')
-        .style('fill', '#555')
-        .text('Day 1');
-      legendGroup.append('text')
-        .attr('x', legendLeft + labelWidth + boxGap + boxSize + boxGap + boxSize / 2)
-        .attr('y', legendTop + 8)
-        .attr('text-anchor', 'middle')
-        .style('font-size', '10px')
-        .style('fill', '#555')
-        .text('Day 2');
+    });
+    put(makeEl('div', GAME_ROUND_NAMES[6], 'head'), (width - CARD_WIDTH) / 2, py(finalY) - CARD_HEIGHT / 2 - 18, CARD_WIDTH);
+    place(root, (width - CARD_WIDTH) / 2, finalY);
+
+    if (focused) {
+      var again = box.querySelector('[data-gid="' + focused + '"]');
+      if (again) again.focus({ preventScroll: true });
     }
   }
 
@@ -1274,29 +1028,8 @@ function render(root, allNodes, container, width, height, grayedTeams, size) {
   return update;
 }
 
-var LEGEND_HEIGHT = 100;
-
-function getBracketDimensions() {
-  var controlsHeight = 52;
-  if (typeof window !== 'undefined' && window.FLAT_BRACKET_COMPACT) {
-    /* ~½ the linear size of the default min canvas (600×400 vs 1200×800); cells/fonts unchanged. */
-    return {
-      width: Math.min(820, Math.max(580, window.innerWidth * 0.52)),
-      height: Math.min(520, Math.max(400, window.innerHeight - controlsHeight))
-    };
-  }
-  return {
-    width: Math.max(1200, window.innerWidth),
-    height: Math.max(800, window.innerHeight - controlsHeight)
-  };
-}
-
 function main(teams, size) {
   size = size || 64;
-  var dims = getBracketDimensions();
-  var width = dims.width;
-  var height = dims.height;
-  var contentHeight = height - (size === 64 ? LEGEND_HEIGHT : 0);
   var grayedTeams = new Map(); // teamName -> round where burn starts (grayed from that round forward)
 
   var root = buildtree(teams, size);
@@ -1305,16 +1038,8 @@ function main(teams, size) {
     assignSweet16Matchups(root, window.__sweet16MatchupsRaw, window.__sweet16BracketJson);
   }
   var allNodes = collectNodes(root);
-  computePositions(root, width, contentHeight, size);
 
-  var currentUpdate = render(root, allNodes, '#bracket', width, height, grayedTeams, size);
-
-  window.addEventListener('resize', function onResize() {
-    var d = getBracketDimensions();
-    var ch = d.height - (size === 64 ? LEGEND_HEIGHT : 0);
-    computePositions(root, d.width, ch, size);
-    currentUpdate = render(root, allNodes, '#bracket', d.width, d.height, grayedTeams, size);
-  });
+  var currentUpdate = render(root, allNodes, '#bracket', grayedTeams, size);
 
   window.bracketRandom = function() {
     window.bracketReset();

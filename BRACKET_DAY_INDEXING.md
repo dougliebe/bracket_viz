@@ -1,13 +1,13 @@
-# Bracket Day Indexing (Day 1 vs Day 2 Color Scheme)
+# Bracket Day Indexing (Day 1 vs Day 2 Columns)
 
-This document explains how game days are mapped for the flat bracket visualization's color scheme (light blue = day 2, light yellow = day 1).
+This document explains how game days are mapped for the flat bracket, which gives each day of a split round its own column (day 1 on the outside).
 
 ## Key Concept: GID vs Game
 
-**Each R64 matchup has 2 gids** (2 team slots). The bracket displays 64 leaf cells—one per team slot. Consecutive gids form a game:
+**Each R64 matchup has 2 gids** (2 team slots). Consecutive gids form a game:
 - gids 1,2 = game 1; gids 3,4 = game 2; etc.
 
-**Both slots in a game must return the same day** or opponents will show different colors. Use `gameIdx = floor((gid - base) / 2)` to get the game index within a region.
+**Both slots in a game must return the same day** because a game's column comes from its first slot. Use `gameIdx = floor((gid - base) / 2)` to get the game index within a region.
 
 ## GID Ranges by Region
 
@@ -71,20 +71,20 @@ B64_R64_DAY2_GAMES <- c(3L, 4L, 7L, 8L, 9L, 10L, 19L, 20L, 21L, 22L, 23L, 24L, 2
 ```
 
 ### East (games 1–8)
-- **Day 1 (yellow):** Games 1, 2, 5, 6
-- **Day 2 (blue):** Games 3, 4, 7, 8
+- **Day 1:** Games 1, 2, 5, 6
+- **Day 2:** Games 3, 4, 7, 8
 
 ### South (games 9–16)
-- **Day 1 (yellow):** Games 11, 12, 13, 14, 15, 16
-- **Day 2 (blue):** Games 9, 10
+- **Day 1:** Games 11, 12, 13, 14, 15, 16
+- **Day 2:** Games 9, 10
 
 ### Midwest (games 17–24)
-- **Day 1 (yellow):** Games 17, 18
-- **Day 2 (blue):** Games 19, 20, 21, 22, 23, 24
+- **Day 1:** Games 17, 18
+- **Day 2:** Games 19, 20, 21, 22, 23, 24
 
 ### West (games 25–32)
-- **Day 1 (yellow):** Games 27, 28, 29, 30
-- **Day 2 (blue):** Games 25, 26, 31, 32
+- **Day 1:** Games 27, 28, 29, 30
+- **Day 2:** Games 25, 26, 31, 32
 
 ### R32 (16 games)
 ```r
