@@ -1,0 +1,62 @@
+/* Shared by flat_bracket and flat_bracket_s16. Look follows viewer.html in ncaa-survivor-lab. */
+:root { color-scheme: light; --bg:#fff; --soft:#f5f5f5; --line:#ddd; --ink:#191919; --muted:#666; --blue:#257de0; --bad:#dc3c3d; }
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme: dark; --bg:#191919; --soft:#242424; --line:#3b3b3b; --ink:#efefef; --muted:#9c9c9c; --blue:#338ced; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 0 20px 20px; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, sans-serif; }
+button { font: inherit; color: inherit; background: var(--soft); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+button:hover { border-color: var(--muted); }
+button:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+
+.controls { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: var(--bg); padding: 10px 0; border-bottom: 1px solid var(--line); }
+.controls span { color: var(--muted); }
+#simulateStatus { color: var(--ink); font-weight: 600; }
+#simulateStatus:empty { display: none; }
+
+.scroll { overflow-x: auto; padding: 12px 0; }
+#bracket { position: relative; margin: 0 auto; }
+#bracket svg { position: absolute; inset: 0; }
+#bracket polyline { fill: none; stroke: var(--line); }
+.head { position: absolute; font-size: 11px; line-height: 14px; color: var(--muted); font-weight: 600; text-align: center; white-space: nowrap; }
+.head.region { color: var(--ink); font-size: 13px; }
+.game { position: absolute; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+.team { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 25px; padding: 0 4px; border: 0; border-radius: 5px; background: none; font-size: 11.5px; }
+button.team:hover { background: var(--soft); }
+.team.won { font-weight: 700; }
+.team.lost .num { color: var(--muted); text-decoration: line-through; }
+.team.lost .icon { opacity: .45; }
+.team.burned, button.team.burned:hover { background: repeating-linear-gradient(135deg, var(--line) 0 4px, transparent 4px 8px); }
+.team.burned .icon { filter: grayscale(1); opacity: .45; }
+.icon { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 4px; background: #fff; }
+.icon img { width: 22px; height: 22px; object-fit: contain; }
+.icon.empty { background: var(--soft); }
+.icon.initials { background: var(--soft); border: 1px solid var(--line); color: var(--ink); font-size: 8px; font-weight: 700; }
+.seed { position: absolute; right: -5px; bottom: -3px; min-width: 13px; padding: 0 2px; border-radius: 6px; background: var(--ink); color: var(--bg); font-size: 9px; font-weight: 700; line-height: 12px; text-align: center; }
+.num { font-variant-numeric: tabular-nums; }
+
+.sim-tooltip { position: fixed; z-index: 9; pointer-events: none; display: none; background: var(--ink); color: var(--bg); padding: 6px 9px; border-radius: 6px; font-size: 12px; white-space: pre-line; max-width: 300px; }
+.sim-tooltip.visible { display: block; }
+
+#probTableWrap { display: none; overflow-x: auto; }
+#probTableWrap.visible { display: block; }
+.prob-table-toolbar { margin: 12px 0; }
+#probTable { border-collapse: collapse; margin: 0 auto; }
+#probTable th, #probTable td { text-align: left; padding: 4px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+#probTable th { font-size: 12px; color: var(--muted); font-weight: 600; cursor: pointer; user-select: none; }
+#probTable th:hover { color: var(--ink); }
+#probTable th.sorted-asc::after { content: ' \2191'; }
+#probTable th.sorted-desc::after { content: ' \2193'; }
+#probTable td.num { text-align: right; }
+#probTable .team-logo { width: 20px; height: 20px; padding: 1px; border-radius: 4px; background: #fff; object-fit: contain; vertical-align: middle; margin-right: 8px; }
+
+.import-modal { display: none; position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.4); align-items: center; justify-content: center; }
+.import-modal.visible { display: flex; }
+.import-modal-content { background: var(--bg); padding: 24px; border: 1px solid var(--line); border-radius: 8px; max-width: 480px; width: 90%; }
+.import-modal h3 { margin: 0 0 12px; font-size: 17px; }
+.import-modal textarea { width: 100%; height: 120px; margin: 8px 0 12px; padding: 8px; font: 12px monospace; color: var(--ink); background: var(--soft); border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
+.import-modal .import-error { color: var(--bad); font-size: 13px; margin-bottom: 8px; }
+.import-modal .import-buttons { display: flex; gap: 8px; margin-top: 16px; }
+.import-modal .import-buttons button { flex: 1; }
+.import-modal .file-input-wrap { margin: 8px 0 12px; }
